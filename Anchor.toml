@@ -1,0 +1,21 @@
+[toolchain]
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.devnet]
+spend_gate = "7KHzLsceH4SG9zmvhC4ryDa5qDQUqkfuCqYZBsRwoWt4"
+
+[programs.localnet]
+spend_gate = "7KHzLsceH4SG9zmvhC4ryDa5qDQUqkfuCqYZBsRwoWt4"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "devnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "TS_NODE_TRANSPILE_ONLY=true npx ts-mocha -p ./tsconfig.json -t 1000000 tests/spend-gate.ts"

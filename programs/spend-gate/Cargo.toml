@@ -1,0 +1,23 @@
+[package]
+name = "spend-gate"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "spend_gate"
+
+[features]
+idl-build = ["anchor-lang/idl-build"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+cpi = ["no-entrypoint"]
+default = []
+
+[dependencies]
+anchor-lang = "0.31.1"
+
+[dev-dependencies]
+litesvm = "0.7"
+solana-sdk = "2.3"

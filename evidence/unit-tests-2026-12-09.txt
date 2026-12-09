@@ -1,0 +1,24 @@
+
+> coingecko-spendgate-solana@0.1.0 test
+> tsx --test tests/gate.test.ts
+
+✔ usdToMicroUsd converts exactly (1.526144ms)
+✔ tokenAmountToCents uses integer math at the captured SOL price (0.358398ms)
+✔ ALLOW: sufficient distinct evidence, approved, within budget (0.872151ms)
+✔ BLOCK: cumulative split payments cannot evade the budget (0.57249ms)
+✔ REVIEW: echo-chamber duplicates do not count as distinct evidence (0.295083ms)
+✔ REVIEW: same evidence ID with different payload is a conflict (0.315574ms)
+✔ REVIEW: below minimum distinct evidence (0.202183ms)
+✔ REVIEW: owner approval required but not granted (0.191478ms)
+✔ analyzeEvidence counts distinct IDs only (0.194973ms)
+✔ receipt hash is deterministic and sensitive to verdict inputs (0.470327ms)
+✔ CoinGecko client parses a recorded response and labels its source (4.65147ms)
+✔ CoinGecko client uses the pro host and header when an Analyst key is set (0.736477ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 356.49959

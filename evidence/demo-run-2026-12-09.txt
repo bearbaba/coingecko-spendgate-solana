@@ -1,0 +1,39 @@
+
+> coingecko-spendgate-solana@0.1.0 demo
+> tsx scripts/demo.ts
+
+Live CoinGecko prices via coingecko-public-keyless:
+  solana: $62.81 (fetched 2026-12-09T15:14:55.774Z)
+  usd-coin: $0.999878 (fetched 2026-12-09T15:14:55.774Z)
+
+Policy: budget $100.00 cumulative, min 2 distinct evidence, owner approval required.
+
+1) Approved 0.5 SOL spend with 2 distinct evidence
+  verdict=ALLOW reason=OK amount=$31.41 distinctEvidence=2 spentAfter=$31.41
+  receipt=cf04fb9befb9bf0b… paymentExecuted=false
+
+2) Repeat 0.5 SOL spend (split-payment probe)
+  verdict=ALLOW reason=OK amount=$31.41 distinctEvidence=2 spentAfter=$62.82
+  receipt=06d508fc7f307472… paymentExecuted=false
+
+3) Repeat 0.5 SOL spend (split-payment probe)
+  verdict=ALLOW reason=OK amount=$31.41 distinctEvidence=2 spentAfter=$94.23
+  receipt=4d20a324c84e847b… paymentExecuted=false
+
+4) Repeat 0.5 SOL spend (split-payment probe)
+  verdict=BLOCK reason=BUDGET_EXCEEDED_CUMULATIVE amount=$31.41 distinctEvidence=2 spentAfter=$94.23
+  receipt=c7b4bad7df5e10f1… paymentExecuted=false
+
+5) Same evidence submitted twice (echo chamber)
+  verdict=REVIEW reason=DUPLICATE_EVIDENCE_ID amount=$31.41 distinctEvidence=1 spentAfter=$0.00
+  receipt=648ab7645099cba7… paymentExecuted=false
+
+6) Conflicting payloads under one evidence ID
+  verdict=REVIEW reason=CONFLICTING_EVIDENCE amount=$31.41 distinctEvidence=1 spentAfter=$0.00
+  receipt=38eaf01c179cc8f6… paymentExecuted=false
+
+7) Owner approval missing
+  verdict=REVIEW reason=OWNER_APPROVAL_REQUIRED amount=$31.41 distinctEvidence=2 spentAfter=$0.00
+  receipt=2a1c01a8a49432a8… paymentExecuted=false
+
+All receipts carry paymentExecuted=false: the gate decides, humans pay.
