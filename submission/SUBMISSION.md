@@ -41,7 +41,7 @@ CoinGecko integration, and this repository's client, demo, and tests.
   BLOCK https://explorer.solana.com/tx/3U3M8qHrLALkVj3xpsswZQoKQEjoZCmjrbbhHcyPj8YR88WSV1QhEUZPPLSP4kmQnnqTxxLYo3xavZAczjzTYosf?cluster=devnet
   (full evidence in VERDICT.md)
 - Demo: `npm run demo` in the repo (live CoinGecko prices)
-- X progress post: TODO(parent) — post build progress tagging @coingecko_api and @superteam, then paste the link here
+- X progress post: https://x.com/bearbaba168/status/2130876667019268209 (posted 2026-12-10, tags @coingecko_api and @superteam)
 
 ## X progress post (parent step, @bearbaba168)
 
