@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-declare_id!("7KHzLsceH4SG9zmvhC4ryDa5qDQUqkfuCqYZBsRwoWt4");
+declare_id!("GWqis3kbFVxbM2NXU4ivKaUr3mBjFU1w5XB2VoK6deMB");
 
 /// Verdict codes stored in receipts.
 pub const VERDICT_ALLOW: u8 = 0;

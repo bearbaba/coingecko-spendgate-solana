@@ -1,4 +1,23 @@
-# Verification status — 2026-12-09
+# Verification status — 2026-12-10
+
+## Devnet deployment — LIVE (2026-12-10)
+
+- Program ID: `GWqis3kbFVxbM2NXU4ivKaUr3mBjFU1w5XB2VoK6deMB`
+  (SBPFv3 build, Solana CLI 4.3.0 toolchain; devnet enforces SIMD-0500,
+  so v0–v2 bytecode is rejected at deploy).
+- Deploy tx: https://explorer.solana.com/tx/2rXjN8RzcSkb11L85RbXirbP6j3q4M3NdpCUcGT6U95XNCyKxTqajv2DxjoDbJ4DjjgQXAy47FasDdLuMRo5sVQG?cluster=devnet
+- Policy PDA: `5invi92f9fjgA5k8TYa6VPtKErzPTpS8BzKMgVVj9Gg`
+  (init tx `4fQmyLykmCQgmUCE73vP4sJFq4twhLu2myNSrhxtejminmJwZ4diUSA9NAUfywt7SGsaab1ftquJcK4T5BcpLz4G`)
+- Live verdicts recorded 2026-12-10 at CoinGecko SOL $60.92
+  (Analyst key, pro host):
+  - ALLOW/OK — receipt `BedcLBhJv8EkRzRWRhjDc1hvnmpWJ8x1uJuzokFpm8oj`,
+    tx https://explorer.solana.com/tx/3F1TeSpPoGj8rDyoSZ8czSk8QqxMgMXN4xETdKGaoqoxRmQJfKoZa4W5tAn3CsEQM6uY49xF9spijUr7r8gSk3XC?cluster=devnet
+  - REVIEW/DUPLICATE_EVIDENCE_ID — receipt `AHVwG7VLPx18LsVGz2hhDaFsMip8sGdUWVpyFv6LTYju`,
+    tx https://explorer.solana.com/tx/677cFZ8iU49v41gevg4YX5Z66yfTFCuZ376Ke1iLzjUnV9HRq6b1wU9vzXarVpMo6NNSHtz7qQsiaERDe7KB5BEf?cluster=devnet
+  - BLOCK/BUDGET_EXCEEDED_CUMULATIVE — receipt `H6mLgnEjPSqUiX491cH9CsSfWhwJkpGtNJThtr4rGPdw`,
+    tx https://explorer.solana.com/tx/3U3M8qHrLALkVj3xpsswZQoKQEjoZCmjrbbhHcyPj8YR88WSV1QhEUZPPLSP4kmQnnqTxxLYo3xavZAczjzTYosf?cluster=devnet
+- The Analyst key is verified live (pro host returned the $60.92 quote
+  above). Reproduce with `npm run record`.
 
 ## CoinGecko Analyst key
 
@@ -6,12 +25,8 @@
   from Brian at Coingecko, 2026-12-09 22:06 VN. Analyst access until
   31/12/2026.
 - Key stored only in local `.env` (gitignored), never committed or logged.
-- Live key verification from this sandbox is **blocked by the sandbox
-  egress-approval gate**: requests carrying the key header time out
-  awaiting approval, while keyless requests succeed. The key-ready client
-  paths (pro host + `x-cg-pro-api-key`, demo host + `x-cg-demo-api-key`)
-  are unit-tested against recorded responses. Verify live with
-  `npx tsx scripts/check-key.ts` from an approved environment.
+- Live key verification: **passed 2026-12-10** — the devnet record run
+  priced SOL at $60.92 via the pro host (`coingecko-pro`).
 - Live keyless prices verified 2026-12-09: SOL $62.86–$62.98,
   BTC $50,528, USDC $0.999914 (fixture in `fixtures/`).
 
@@ -22,8 +37,8 @@
   cumulative split-payment BLOCK, duplicate/conflict/insufficient-evidence
   REVIEWs, owner-approval REVIEW, receipt-hash determinism, and both
   CoinGecko client auth paths.
-- Anchor program: `anchor build` succeeds, IDL generated.
-  Program ID: `7KHzLsceH4SG9zmvhC4ryDa5qDQUqkfuCqYZBsRwoWt4`.
+- Anchor program: builds and IDL generated.
+  Program ID: `GWqis3kbFVxbM2NXU4ivKaUr3mBjFU1w5XB2VoK6deMB`.
 - On-chain execution: **LiteSVM lifecycle test passes**
   (`cargo test -p spend-gate --test litesvm`): initialize policy, ALLOW,
   four REVIEW paths, cumulative BLOCK; final state spent=9429/10000 cents,
@@ -31,28 +46,8 @@
 - Demo: `npm run demo` runs all scenarios on live CoinGecko prices
   (output in `evidence/demo-run-2026-12-09.txt`).
 
-## Devnet deployment — blocked on faucet funding
-
-- Deployer wallet (throwaway devnet keypair):
-  `B3WR4JotQAB4WGHuh8Lnsts8XWz4pCtq53r2jHxUcNwT`, balance 0 SOL.
-- The devnet RPC faucet is closed: `requestAirdrop` returns code 410
-  ("The RPC faucet is closed on this cluster. Request test SOL at
-  https://faucet.solana.com"), verified 2026-12-09.
-- Local `solana-test-validator` cannot receive transactions in this
-  sandbox (UDP send is not permitted; TPU path unreachable), which is why
-  execution evidence uses LiteSVM in-process tests instead.
-- **To deploy:** fund the deployer address at https://faucet.solana.com
-  (web faucet, needs a browser), then run `scripts/deploy-devnet.sh`.
-  It builds, syncs keys, deploys, and records sample verdicts on devnet
-  via `scripts/record-onchain.ts`. Devnet RPC submission itself uses
-  HTTPS and is not affected by the sandbox UDP limit.
-
 ## Remaining submission steps
 
-1. Fund devnet wallet via web faucet → run `scripts/deploy-devnet.sh` →
-   paste program ID + tx links here and in `submission/SUBMISSION.md`.
-2. Post X progress thread from @bearbaba168 tagging @coingecko_api and
+1. Post X progress thread from @bearbaba168 tagging @coingecko_api and
    @superteam (draft in `submission/SUBMISSION.md`), paste link there.
-3. Submit on Superteam Earn by 15/12/2026 23:59 UTC (06:59 16/12/2026 VN).
-4. Optionally verify the Analyst key live (`scripts/check-key.ts`) once
-   egress approval is granted.
+2. Submit on Superteam Earn by 15/12/2026 23:59 UTC (06:59 16/12/2026 VN).

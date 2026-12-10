@@ -5,10 +5,10 @@ resolution = true
 skip-lint = false
 
 [programs.devnet]
-spend_gate = "7KHzLsceH4SG9zmvhC4ryDa5qDQUqkfuCqYZBsRwoWt4"
+spend_gate = "GWqis3kbFVxbM2NXU4ivKaUr3mBjFU1w5XB2VoK6deMB"
 
 [programs.localnet]
-spend_gate = "7KHzLsceH4SG9zmvhC4ryDa5qDQUqkfuCqYZBsRwoWt4"
+spend_gate = "GWqis3kbFVxbM2NXU4ivKaUr3mBjFU1w5XB2VoK6deMB"
 
 [registry]
 url = "https://api.apr.dev"

@@ -34,7 +34,12 @@ CoinGecko integration, and this repository's client, demo, and tests.
 ## Links
 
 - Repository: https://github.com/bearbaba/coingecko-spendgate-solana
-- Devnet program: see VERDICT.md in the repo (program ID + sample tx links)
+- Devnet program: `GWqis3kbFVxbM2NXU4ivKaUr3mBjFU1w5XB2VoK6deMB` — https://explorer.solana.com/address/GWqis3kbFVxbM2NXU4ivKaUr3mBjFU1w5XB2VoK6deMB?cluster=devnet
+- Sample verdicts on devnet (SOL $60.92 via CoinGecko Analyst key, 2026-12-10):
+  ALLOW https://explorer.solana.com/tx/3F1TeSpPoGj8rDyoSZ8czSk8QqxMgMXN4xETdKGaoqoxRmQJfKoZa4W5tAn3CsEQM6uY49xF9spijUr7r8gSk3XC?cluster=devnet ·
+  REVIEW https://explorer.solana.com/tx/677cFZ8iU49v41gevg4YX5Z66yfTFCuZ376Ke1iLzjUnV9HRq6b1wU9vzXarVpMo6NNSHtz7qQsiaERDe7KB5BEf?cluster=devnet ·
+  BLOCK https://explorer.solana.com/tx/3U3M8qHrLALkVj3xpsswZQoKQEjoZCmjrbbhHcyPj8YR88WSV1QhEUZPPLSP4kmQnnqTxxLYo3xavZAczjzTYosf?cluster=devnet
+  (full evidence in VERDICT.md)
 - Demo: `npm run demo` in the repo (live CoinGecko prices)
 - X progress post: TODO(parent) — post build progress tagging @coingecko_api and @superteam, then paste the link here
 

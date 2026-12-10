@@ -47,16 +47,37 @@ async function main(): Promise<void> {
   const program = new anchor.Program(idl, provider);
   console.log(`Program: ${programId.toBase58()}  RPC: ${rpcUrl}  Payer: ${wallet.publicKey.toBase58()}`);
 
+  // HTTP-poll confirmation: some sandboxes cannot open the RPC websocket,
+  // so confirm via getSignatureStatuses instead of signature subscriptions.
+  async function sendAndPoll(builder: {
+    transaction: () => Promise<anchor.web3.Transaction>;
+    signers: (s: anchor.web3.Keypair[]) => unknown;
+  }): Promise<string> {
+    const tx = await builder.transaction();
+    tx.feePayer = wallet.publicKey;
+    tx.recentBlockhash = (await connection.getLatestBlockhash("confirmed")).blockhash;
+    const signed = await wallet.signTransaction(tx);
+    const sig = await connection.sendRawTransaction(signed.serialize(), { skipPreflight: false });
+    for (let i = 0; i < 60; i++) {
+      const st = (await connection.getSignatureStatuses([sig])).value[0];
+      if (st?.err) throw new Error(`tx ${sig} failed: ${JSON.stringify(st.err)}`);
+      if (st?.confirmationStatus === "confirmed" || st?.confirmationStatus === "finalized") return sig;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    throw new Error(`tx ${sig} not confirmed in 120s`);
+  }
+
   const agent = anchor.web3.Keypair.generate();
   const [policyPda] = anchor.web3.PublicKey.findProgramAddressSync(
     [Buffer.from("policy"), wallet.publicKey.toBuffer(), agent.publicKey.toBuffer()],
     programId,
   );
 
-  const initTx = await program.methods
-    .initializePolicy(new anchor.BN(10_000), 2, true)
-    .accountsPartial({ owner: wallet.publicKey, agent: agent.publicKey, policy: policyPda })
-    .rpc();
+  const initTx = await sendAndPoll(
+    program.methods
+      .initializePolicy(new anchor.BN(10_000), 2, true)
+      .accountsPartial({ owner: wallet.publicKey, agent: agent.publicKey, policy: policyPda }) as never,
+  );
   console.log(`Policy initialized: ${policyPda.toBase58()}  tx=${initTx}`);
 
   const client = new CoinGeckoClient();
@@ -106,8 +127,8 @@ async function main(): Promise<void> {
       [Buffer.from("receipt"), policyPda.toBuffer(), new anchor.BN(index).toArrayLike(Buffer, "le", 8)],
       programId,
     );
-    const tx = await program.methods
-      .recordVerdict(
+    const tx = await sendAndPoll(
+      program.methods.recordVerdict(
         new anchor.BN(receipt.amountCents.toString()),
         receipt.distinctEvidence,
         new anchor.BN(receipt.priceMicroUsd.toString()),
@@ -117,8 +138,8 @@ async function main(): Promise<void> {
         receipt.evidenceConflict,
         receipt.duplicateEvidence,
       )
-      .accountsPartial({ payer: wallet.publicKey, policy: policyPda, receipt: receiptPda })
-      .rpc();
+      .accountsPartial({ payer: wallet.publicKey, policy: policyPda, receipt: receiptPda }) as never,
+    );
     console.log(
       `${scenario.label}: off-chain=${receipt.verdict}/${receipt.reason} receipt=${receiptPda.toBase58()} tx=${tx}` +
         `\n  explorer: https://explorer.solana.com/tx/${tx}?cluster=devnet`,
