@@ -11,6 +11,12 @@ payments after an ALLOW.
 Entry for the **CoinGecko API × Superteam Solana Hackathon** (AI Agents
 track), 1–15 Dec 2026.
 
+**Live web app:** https://spendgate-solana.vercel.app — sidebar app with a
+browser Live Gate (same verdict logic as `src/gate.ts`, live CoinGecko
+public prices via a same-origin `/api/price` proxy, SHA-256 receipts
+computed in-browser) and the devnet evidence below. Source in `web/` +
+`api/price.js`, deployed on Vercel (`vercel.json` → `outputDirectory: web`).
+
 ## Why this exists
 
 Agents that can spend need a checkpoint that is cheaper than a human

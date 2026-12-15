@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SpendGate on Solana — CoinGecko-priced spend gate for AI agents</title>
+<meta name="description" content="An AI agent proposes a spend. SpendGate prices it in USD with CoinGecko, counts distinct evidence, enforces a cumulative budget on Solana, and returns ALLOW / REVIEW / BLOCK. paymentExecuted=false — the gate decides, humans pay.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%239945FF'/%3E%3Cstop offset='1' stop-color='%2314F195'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M9 21.5 23 10.5M9 16.5h9.5M13.5 21.5H23' stroke='%230b0f14' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#0a0e13; --bg2:#0e141c; --panel:#111922; --panel2:#151f2b; --line:#1f2c3d;
+  --text:#e8eef5; --muted:#93a5ba; --faint:#64788f;
+  --sol:#9945ff; --mint:#14f195; --sky:#38bdf8;
+  --allow:#22c55e; --review:#f59e0b; --block:#ef4444;
+  --radius:14px; --sidebar:264px;
+  --font:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:var(--sky);text-decoration:none}
+a:hover{text-decoration:underline}
+::selection{background:rgba(153,69,255,.45)}
+
+/* ---------- layout ---------- */
+.layout{display:flex;min-height:100vh}
+.sidebar{position:fixed;inset:0 auto 0 0;width:var(--sidebar);background:linear-gradient(180deg,#0d131c,#0a0f16);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:22px 16px;z-index:50}
+.main{flex:1;margin-left:var(--sidebar);min-width:0}
+.wrap{max-width:1080px;margin:0 auto;padding:44px 40px 80px}
+section{scroll-margin-top:28px;margin-bottom:72px}
+
+/* ---------- sidebar ---------- */
+.brand{display:flex;gap:12px;align-items:center;padding:2px 8px 20px;border-bottom:1px solid var(--line)}
+.brand .mark{width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,var(--sol),var(--mint));display:grid;place-items:center;flex:none}
+.brand .mark svg{width:24px;height:24px}
+.brand h1{font-size:17px;letter-spacing:-.02em;line-height:1.15}
+.brand p{font-size:11.5px;color:var(--muted)}
+.nav{margin-top:20px;display:flex;flex-direction:column;gap:4px}
+.nav a{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;color:var(--muted);font-size:14px;font-weight:550;transition:.15s}
+.nav a svg{width:17px;height:17px;flex:none;opacity:.85}
+.nav a:hover{color:var(--text);background:var(--panel2);text-decoration:none}
+.nav a.active{color:var(--text);background:linear-gradient(90deg,rgba(153,69,255,.18),rgba(20,241,149,.08));box-shadow:inset 0 0 0 1px rgba(153,69,255,.35)}
+.side-foot{margin-top:auto;border-top:1px solid var(--line);padding-top:16px;display:flex;flex-direction:column;gap:10px}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 11px;width:fit-content}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 8px var(--mint)}
+.mono{font-family:var(--mono)}
+.side-foot .mono{font-size:11.5px;color:var(--faint)}
+.topbar{display:none}
+
+/* ---------- hero / overview ---------- */
+.eyebrow{display:inline-flex;gap:8px;align-items:center;font-size:12px;font-weight:650;letter-spacing:.12em;text-transform:uppercase;color:var(--mint);margin-bottom:16px}
+.eyebrow::before{content:"";width:26px;height:2px;background:linear-gradient(90deg,var(--sol),var(--mint));border-radius:2px}
+h2{font-size:clamp(30px,4.4vw,46px);letter-spacing:-.03em;line-height:1.08;font-weight:800}
+h2 .grad{background:linear-gradient(92deg,#c084fc,var(--mint));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lede{margin-top:18px;font-size:17px;color:var(--muted);max-width:720px}
+.lede b{color:var(--text)}
+.cta-row{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:11px;font-weight:650;font-size:14.5px;border:1px solid var(--line);background:var(--panel2);color:var(--text);cursor:pointer;transition:.15s;font-family:var(--font)}
+.btn:hover{border-color:#33506e;text-decoration:none;transform:translateY(-1px)}
+.btn.primary{background:linear-gradient(92deg,var(--sol),#7c3aed 55%,#0ea472);border:none;color:#fff;box-shadow:0 8px 26px rgba(153,69,255,.32)}
+.btn.small{padding:8px 14px;font-size:13px;border-radius:9px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:40px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.stat .num{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.stat .lbl{font-size:12.5px;color:var(--muted);margin-top:2px}
+.verdicts{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
+.vcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px;border-top:3px solid var(--line)}
+.vcard.allow{border-top-color:var(--allow)} .vcard.review{border-top-color:var(--review)} .vcard.block{border-top-color:var(--block)}
+.vcard h3{font-size:15px;letter-spacing:.06em}
+.vcard.allow h3{color:var(--allow)} .vcard.review h3{color:var(--review)} .vcard.block h3{color:var(--block)}
+.vcard p{font-size:13.5px;color:var(--muted);margin-top:7px}
+.sec-head{margin-bottom:22px}
+.sec-head h3{font-size:26px;letter-spacing:-.02em;font-weight:780}
+.sec-head p{color:var(--muted);margin-top:6px;max-width:700px;font-size:15px}
+
+/* ---------- live gate ---------- */
+.gate-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:18px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+.card h4{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);margin-bottom:16px}
+.field{margin-bottom:16px}
+.field label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:7px}
+.field .hint{font-size:12px;color:var(--faint);margin-top:5px}
+input[type=text],input[type=number],select,textarea{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:11px 13px;font-size:14.5px;font-family:var(--font);outline:none;transition:.15s}
+textarea{font-family:var(--mono);font-size:13px;resize:vertical;min-height:86px}
+input:focus,select:focus,textarea:focus{border-color:var(--sol);box-shadow:0 0 0 3px rgba(153,69,255,.18)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.price-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:11px 14px;margin-bottom:16px;font-size:13.5px}
+.price-bar .px{font-family:var(--mono);font-weight:700;font-size:15px}
+.price-bar .src{color:var(--faint);font-size:12px}
+.price-bar button{margin-left:auto;background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:5px 11px;cursor:pointer;font-size:12.5px;font-family:var(--font)}
+.price-bar button:hover{color:var(--text);border-color:#33506e}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-top:1px dashed var(--line)}
+.switch-row .t{font-size:14px;font-weight:600}
+.switch-row .d{font-size:12.5px;color:var(--faint)}
+.switch{position:relative;width:46px;height:26px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.slider{position:absolute;inset:0;background:#26364a;border-radius:999px;cursor:pointer;transition:.18s}
+.slider::before{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#cbd5e1;top:3px;left:3px;transition:.18s}
+.switch input:checked + .slider{background:linear-gradient(90deg,var(--sol),#0ea472)}
+.switch input:checked + .slider::before{transform:translateX(20px);background:#fff}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.preset{font-size:12.5px;font-weight:650;padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--bg2);color:var(--muted);cursor:pointer;font-family:var(--font);transition:.15s}
+.preset:hover{color:var(--text)}
+.preset.p-allow:hover{border-color:var(--allow);color:var(--allow)}
+.preset.p-review:hover{border-color:var(--review);color:var(--review)}
+.preset.p-block:hover{border-color:var(--block);color:var(--block)}
+.evaluate{width:100%;justify-content:center;padding:14px;font-size:15.5px;margin-top:4px}
+.result-empty{color:var(--faint);font-size:14px;text-align:center;padding:44px 18px;border:1px dashed var(--line);border-radius:var(--radius)}
+.verdict-banner{border-radius:var(--radius);padding:20px 22px;margin-bottom:16px;border:1px solid}
+.verdict-banner .v{font-size:30px;font-weight:850;letter-spacing:.02em}
+.verdict-banner .r{font-family:var(--mono);font-size:12.5px;opacity:.85;margin-top:2px}
+.verdict-banner.ALLOW{background:rgba(34,197,94,.09);border-color:rgba(34,197,94,.45);color:#4ade80}
+.verdict-banner.REVIEW{background:rgba(245,158,11,.09);border-color:rgba(245,158,11,.45);color:#fbbf24}
+.verdict-banner.BLOCK{background:rgba(239,68,68,.09);border-color:rgba(239,68,68,.45);color:#f87171}
+.kv{display:grid;grid-template-columns:1fr auto;gap:7px 16px;font-size:13.5px}
+.kv dt{color:var(--muted)} .kv dd{font-family:var(--mono);text-align:right;word-break:break-all}
+.hash-box{margin-top:16px;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:13px 15px}
+.hash-box .lbl{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);margin-bottom:5px}
+.hash-box .hash{font-family:var(--mono);font-size:12px;word-break:break-all;color:#a5f3c9}
+.budget-meter{margin-top:16px}
+.budget-meter .track{height:9px;background:var(--bg2);border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.budget-meter .fill{height:100%;background:linear-gradient(90deg,var(--sol),var(--mint));border-radius:999px;transition:width .4s}
+.budget-meter .cap{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:6px;font-family:var(--mono)}
+.history{margin-top:18px}
+.history h4{margin-bottom:10px}
+.hist-item{display:flex;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;font-size:13px;background:var(--bg2)}
+.hist-item .tag{font-weight:800;font-size:11.5px;letter-spacing:.05em;padding:3px 9px;border-radius:999px;flex:none}
+.tag.ALLOW{background:rgba(34,197,94,.15);color:#4ade80}.tag.REVIEW{background:rgba(245,158,11,.15);color:#fbbf24}.tag.BLOCK{background:rgba(239,68,68,.15);color:#f87171}
+.hist-item .meta{color:var(--muted);font-family:var(--mono);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- evidence / how / links ---------- */
+.ev-grid{display:grid;grid-template-columns:1fr;gap:14px}
+.ev-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+.ev-card .left{min-width:260px;flex:1}
+.ev-card h4{font-size:15px;text-transform:none;letter-spacing:0;color:var(--text);margin-bottom:4px}
+.ev-card p{font-size:13.5px;color:var(--muted)}
+.ev-card .addr{font-family:var(--mono);font-size:12px;color:var(--faint);word-break:break-all;margin-top:6px}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;font-size:14px}
+th,td{padding:13px 16px;text-align:left;border-bottom:1px solid var(--line)}
+th{font-size:12px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);background:var(--bg2)}
+tr:last-child td{border-bottom:none}
+td .tag{font-weight:800;font-size:11.5px;padding:3px 9px;border-radius:999px}
+.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.step .n{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--sol),#0ea472);color:#fff;font-weight:800;font-size:13px;display:grid;place-items:center;margin-bottom:11px}
+.step h4{font-size:14.5px;text-transform:none;letter-spacing:0;color:var(--text);margin-bottom:5px}
+.step p{font-size:13px;color:var(--muted)}
+.note{background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.3);border-radius:var(--radius);padding:17px 20px;font-size:14px;color:#bae6fd;margin-top:18px}
+.links-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.link-card{display:block;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:19px 21px;color:var(--text);transition:.15s}
+.link-card:hover{border-color:#33506e;text-decoration:none;transform:translateY(-2px)}
+.link-card h4{font-size:15px;text-transform:none;letter-spacing:0;color:var(--text);margin-bottom:4px}
+.link-card p{font-size:13px;color:var(--muted);word-break:break-all}
+footer{border-top:1px solid var(--line);padding:26px 0 6px;color:var(--faint);font-size:13px;display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:space-between}
+
+/* ---------- responsive ---------- */
+@media(max-width:1020px){.stats{grid-template-columns:repeat(2,1fr)}.flow{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:880px){
+  .sidebar{transform:translateX(-100%);transition:transform .25s;width:272px;box-shadow:24px 0 60px rgba(0,0,0,.5)}
+  .sidebar.open{transform:none}
+  .main{margin-left:0}
+  .topbar{display:flex;align-items:center;gap:13px;position:sticky;top:0;z-index:40;background:rgba(10,14,19,.88);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:13px 18px}
+  .topbar .mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--sol),var(--mint));display:grid;place-items:center}
+  .topbar .mark svg{width:20px;height:20px}
+  .topbar b{font-size:15.5px}
+  .burger{margin-left:auto;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:9px;width:40px;height:38px;cursor:pointer;font-size:17px}
+  .wrap{padding:30px 18px 64px}
+  .gate-grid,.verdicts,.links-grid{grid-template-columns:1fr}
+  .row2{grid-template-columns:1fr}
+  section{margin-bottom:54px}
+  .scrim{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:45}
+  .scrim.show{display:block}
+}
+@media(max-width:480px){.stats,.flow{grid-template-columns:1fr 1fr}.stat .num{font-size:21px}}
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="mark"><svg viewBox="0 0 32 32" fill="none"><path d="M7 22.5 25 9.5M7 16.5h11M14 22.5h11" stroke="#0b0f14" stroke-width="3" stroke-linecap="round"/></svg></div>
+      <div><h1>SpendGate</h1><p>on Solana · CoinGecko-priced</p></div>
+    </div>
+    <nav class="nav" id="nav">
+      <a href="#overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Overview</a>
+      <a href="#live-gate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg>Live Gate</a>
+      <a href="#evidence"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z"/><path d="m9 12 2 2 4-4"/></svg>Devnet Evidence</a>
+      <a href="#how"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="6" r="2.4"/><circle cx="19" cy="6" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="M7.2 7.2 10.4 16M16.8 7.2 13.6 16M7.4 6h9.2"/></svg>How It Works</a>
+      <a href="#links"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></svg>Repo &amp; Links</a>
+    </nav>
+    <div class="side-foot">
+      <span class="pill"><span class="dot"></span>Solana devnet · live</span>
+      <span class="mono">paymentExecuted = false</span>
+      <span class="mono">CoinGecko × Superteam<br>Long Tail Hackathon</span>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="mark"><svg viewBox="0 0 32 32" fill="none"><path d="M7 22.5 25 9.5M7 16.5h11M14 22.5h11" stroke="#0b0f14" stroke-width="3" stroke-linecap="round"/></svg></div>
+      <b>SpendGate on Solana</b>
+      <button class="burger" id="burger" aria-label="Open navigation">☰</button>
+    </div>
+
+    <div class="wrap">
+
+      <!-- ================= OVERVIEW ================= -->
+      <section id="overview">
+        <div class="eyebrow">AI agents · spend control</div>
+        <h2>The gate decides.<br><span class="grad">Humans pay.</span></h2>
+        <p class="lede">An AI agent proposes a spend. SpendGate prices it in USD with the <b>CoinGecko API</b>, counts <b>distinct evidence</b> (echo-chamber resistant), enforces a <b>cumulative integer-cent budget</b> plus owner approval, and returns <b>ALLOW / REVIEW / BLOCK</b> sealed in a SHA-256 receipt. Verdicts and budget accounting are enforced by an Anchor program on Solana devnet — a caller cannot forge an ALLOW past the budget.</p>
+        <div class="cta-row">
+          <a class="btn primary" href="#live-gate">Try the Live Gate →</a>
+          <a class="btn" href="#evidence">See devnet evidence</a>
+          <a class="btn" href="https://github.com/bearbaba/coingecko-spendgate-solana" target="_blank" rel="noopener">GitHub repo</a>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><div class="num">12/12</div><div class="lbl">gate + client tests passing</div></div>
+          <div class="stat"><div class="num">3</div><div class="lbl">real verdicts recorded on devnet</div></div>
+          <div class="stat"><div class="num">0¢</div><div class="lbl">floats near the budget — BigInt cents</div></div>
+          <div class="stat"><div class="num">false</div><div class="lbl">paymentExecuted, on every receipt</div></div>
+        </div>
+
+        <div class="verdicts">
+          <div class="vcard allow"><h3>ALLOW</h3><p>Evidence is distinct and sufficient, owner approved, cumulative budget intact. Only ALLOW advances the spent total.</p></div>
+          <div class="vcard review"><h3>REVIEW</h3><p>Duplicate or conflicting evidence, too little distinct evidence, or missing owner approval. A human looks before money moves.</p></div>
+          <div class="vcard block"><h3>BLOCK</h3><p>Spent + amount would exceed the cumulative budget. Split payments cannot evade it — the budget remembers.</p></div>
+        </div>
+      </section>
+
+      <!-- ================= LIVE GATE ================= -->
+      <section id="live-gate">
+        <div class="sec-head">
+          <h3>Live Gate</h3>
+          <p>Runs the exact verdict logic from <span class="mono">src/gate.ts</span> in your browser, priced live by the CoinGecko public API. No wallet, no payment — try to sneak a split payment past the cumulative budget.</p>
+        </div>
+
+        <div class="presets">
+          <button class="preset p-allow" data-preset="allow">▶ Preset: clean ALLOW</button>
+          <button class="preset p-review" data-preset="review">▶ Preset: echo-chamber REVIEW</button>
+          <button class="preset p-block" data-preset="block">▶ Preset: over-budget BLOCK</button>
+        </div>
+
+        <div class="gate-grid">
+          <div class="card">
+            <h4>Spend request</h4>
+            <div class="price-bar">
+              <span id="priceLabel">SOL / USD</span>
+              <span class="px" id="priceValue">loading…</span>
+              <span class="src" id="priceSource">CoinGecko public API</span>
+              <button id="refreshPrice" type="button">↻ Refresh</button>
+            </div>
+            <div class="row2">
+              <div class="field">
+                <label for="coin">Coin (CoinGecko id)</label>
+                <select id="coin">
+                  <option value="solana" selected>Solana (SOL)</option>
+                  <option value="bitcoin">Bitcoin (BTC)</option>
+                  <option value="ethereum">Ethereum (ETH)</option>
+                  <option value="usd-coin">USD Coin (USDC)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="amount">Token amount</label>
+                <input type="text" id="amount" value="0.25" inputmode="decimal">
+              </div>
+            </div>
+            <div class="field">
+              <label for="purpose">Purpose</label>
+              <input type="text" id="purpose" value="Pay API vendor invoice">
+            </div>
+            <div class="field">
+              <label for="evidence">Evidence IDs — one per line</label>
+              <textarea id="evidence" spellcheck="false">invoice-1042
+quote-vendor-a
+delivery-note-77</textarea>
+              <div class="hint">Same ID twice = duplicate (REVIEW). Add <span class="mono">|hash</span> after an ID to model payload hashes — same ID, different hash = conflict.</div>
+            </div>
+            <div class="row2">
+              <div class="field">
+                <label for="budget">Cumulative budget (USD)</label>
+                <input type="number" id="budget" value="100" min="0" step="1">
+              </div>
+              <div class="field">
+                <label for="minEvidence">Min. distinct evidence</label>
+                <input type="number" id="minEvidence" value="2" min="0" step="1">
+              </div>
+            </div>
+            <div class="switch-row">
+              <div><div class="t">Owner approved</div><div class="d">The human owner signed off on this spend</div></div>
+              <label class="switch"><input type="checkbox" id="ownerApproved" checked><span class="slider"></span></label>
+            </div>
+            <div class="switch-row">
+              <div><div class="t">Require owner approval</div><div class="d">Policy flag stored in the on-chain Policy PDA</div></div>
+              <label class="switch"><input type="checkbox" id="requireApproval" checked><span class="slider"></span></label>
+            </div>
+            <button class="btn primary evaluate" id="evaluate" type="button">Evaluate spend</button>
+          </div>
+
+          <div>
+            <div class="card">
+              <h4>Verdict &amp; receipt</h4>
+              <div id="result">
+                <div class="result-empty">No verdict yet.<br>Pick a preset or press <b>Evaluate spend</b>.</div>
+              </div>
+              <div class="budget-meter">
+                <div class="track"><div class="fill" id="budgetFill" style="width:0%"></div></div>
+                <div class="cap"><span id="spentCap">spent $0.00</span><span id="budgetCap">budget $100.00</span></div>
+              </div>
+            </div>
+            <div class="card history" id="historyCard" style="display:none">
+              <h4>Session receipts</h4>
+              <div id="history"></div>
+              <button class="btn small" id="resetSession" type="button">Reset session budget</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= EVIDENCE ================= -->
+      <section id="evidence">
+        <div class="sec-head">
+          <h3>Devnet Evidence</h3>
+          <p>Real transactions on Solana devnet, recorded 2026-12-10 at SOL $60.92 via the CoinGecko Analyst key. The Anchor program re-derives every verdict from policy state on-chain.</p>
+        </div>
+        <div class="ev-grid">
+          <div class="ev-card">
+            <div class="left">
+              <h4>SpendGate Anchor program</h4>
+              <p>Policy PDA per (owner, agent) · Receipt PDA per verdict · cumulative budget enforced on-chain</p>
+              <div class="addr">GWqis3kbFVxbM2NXU4ivKaUr3mBjFU1w5XB2VoK6deMB</div>
+            </div>
+            <a class="btn small" href="https://explorer.solana.com/address/GWqis3kbFVxbM2NXU4ivKaUr3mBjFU1w5XB2VoK6deMB?cluster=devnet" target="_blank" rel="noopener">Solana Explorer ↗</a>
+          </div>
+          <div class="ev-card">
+            <div class="left">
+              <h4><span class="tag ALLOW">ALLOW</span>&nbsp; Clean spend recorded</h4>
+              <p>Distinct evidence, owner approved, inside cumulative budget — spent total advanced.</p>
+              <div class="addr">3F1TeSpPoGj8rDyoSZ8czSk8QqxMgMXN4xETdKGaoqoxRmQJfKoZa4W5tAn3CsEQM6uY49xF9spijUr7r8gSk3XC</div>
+            </div>
+            <a class="btn small" href="https://explorer.solana.com/tx/3F1TeSpPoGj8rDyoSZ8czSk8QqxMgMXN4xETdKGaoqoxRmQJfKoZa4W5tAn3CsEQM6uY49xF9spijUr7r8gSk3XC?cluster=devnet" target="_blank" rel="noopener">View tx ↗</a>
+          </div>
+          <div class="ev-card">
+            <div class="left">
+              <h4><span class="tag REVIEW">REVIEW</span>&nbsp; Evidence problem flagged</h4>
+              <p>Verdict degraded to REVIEW on-chain; spent total did not move.</p>
+              <div class="addr">677cFZ8iU49v41gevg4YX5Z66yfTFCuZ376Ke1iLzjUnV9HRq6b1wU9vzXarVpMo6NNSHtz7qQsiaERDe7KB5BEf</div>
+            </div>
+            <a class="btn small" href="https://explorer.solana.com/tx/677cFZ8iU49v41gevg4YX5Z66yfTFCuZ376Ke1iLzjUnV9HRq6b1wU9vzXarVpMo6NNSHtz7qQsiaERDe7KB5BEf?cluster=devnet" target="_blank" rel="noopener">View tx ↗</a>
+          </div>
+          <div class="ev-card">
+            <div class="left">
+              <h4><span class="tag BLOCK">BLOCK</span>&nbsp; Cumulative budget exceeded</h4>
+              <p>Split-payment evasion fails: the on-chain spent total already counted earlier ALLOWs.</p>
+              <div class="addr">3U3M8qHrLALkVj3xpsswZQoKQEjoZCmjrbbhHcyPj8YR88WSV1QhEUZPPLSP4kmQnnqTxxLYo3xavZAczjzTYosf</div>
+            </div>
+            <a class="btn small" href="https://explorer.solana.com/tx/3U3M8qHrLALkVj3xpsswZQoKQEjoZCmjrbbhHcyPj8YR88WSV1QhEUZPPLSP4kmQnnqTxxLYo3xavZAczjzTYosf?cluster=devnet" target="_blank" rel="noopener">View tx ↗</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= HOW ================= -->
+      <section id="how">
+        <div class="sec-head">
+          <h3>How It Works</h3>
+          <p>Identical verdict derivation off-chain (<span class="mono">src/gate.ts</span>) and on-chain (Anchor program). Money math is integer cents end-to-end: CoinGecko prices become micro-USD integers, token amounts become cents via BigInt with half-up rounding.</p>
+        </div>
+        <div class="flow">
+          <div class="step"><div class="n">1</div><h4>Agent proposes</h4><p>Coin, amount, evidence IDs with payload hashes, owner-approval flag, purpose.</p></div>
+          <div class="step"><div class="n">2</div><h4>CoinGecko prices</h4><p>REST <span class="mono">/simple/price</span> → USD price stored as a micro-USD integer in the receipt.</p></div>
+          <div class="step"><div class="n">3</div><h4>Gate checks</h4><p>Distinct-evidence counting, duplicate/conflict detection, cumulative budget, owner approval.</p></div>
+          <div class="step"><div class="n">4</div><h4>Receipt sealed</h4><p>ALLOW / REVIEW / BLOCK + SHA-256 receipt. <span class="mono">paymentExecuted=false</span> — humans pay after ALLOW.</p></div>
+        </div>
+        <div style="height:18px"></div>
+        <table>
+          <thead><tr><th>Condition</th><th>Verdict</th><th>Reason code</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">spent + amount &gt; budget</td><td><span class="tag BLOCK">BLOCK</span></td><td class="mono">BUDGET_EXCEEDED_CUMULATIVE</td></tr>
+            <tr><td>Same evidence ID, different payload hash</td><td><span class="tag REVIEW">REVIEW</span></td><td class="mono">CONFLICTING_EVIDENCE</td></tr>
+            <tr><td>Same evidence ID repeated</td><td><span class="tag REVIEW">REVIEW</span></td><td class="mono">DUPLICATE_EVIDENCE_ID</td></tr>
+            <tr><td>Distinct evidence below policy minimum</td><td><span class="tag REVIEW">REVIEW</span></td><td class="mono">INSUFFICIENT_EVIDENCE</td></tr>
+            <tr><td>Owner approval required, not granted</td><td><span class="tag REVIEW">REVIEW</span></td><td class="mono">OWNER_APPROVAL_REQUIRED</td></tr>
+            <tr><td>Otherwise</td><td><span class="tag ALLOW">ALLOW</span></td><td class="mono">OK</td></tr>
+          </tbody>
+        </table>
+        <div class="note"><b>Reuse disclosure.</b> The gate design reuses my earlier SpendProof/SpendGate work. New in this hackathon window: the Solana Anchor program (policy/receipt PDAs, on-chain verdict re-derivation, cumulative budget enforcement), the CoinGecko pricing integration, and this repository's client, demo, tests, and web app.</div>
+      </section>
+
+      <!-- ================= LINKS ================= -->
+      <section id="links">
+        <div class="sec-head">
+          <h3>Repo &amp; Links</h3>
+          <p>Everything is public and reproducible: <span class="mono">npm test</span> runs the 12 gate/client tests, <span class="mono">npm run demo</span> runs live-price scenarios.</p>
+        </div>
+        <div class="links-grid">
+          <a class="link-card" href="https://github.com/bearbaba/coingecko-spendgate-solana" target="_blank" rel="noopener"><h4>GitHub repository ↗</h4><p>github.com/bearbaba/coingecko-spendgate-solana</p></a>
+          <a class="link-card" href="https://explorer.solana.com/address/GWqis3kbFVxbM2NXU4ivKaUr3mBjFU1w5XB2VoK6deMB?cluster=devnet" target="_blank" rel="noopener"><h4>Devnet program ↗</h4><p>explorer.solana.com · GWqis3kb…VoK6deMB</p></a>
+          <a class="link-card" href="https://x.com/bearbaba168/status/2130876667019268209" target="_blank" rel="noopener"><h4>Build-in-public post ↗</h4><p>x.com/bearbaba168 · tags @coingecko_api and @superteam</p></a>
+          <a class="link-card" href="https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data" target="_blank" rel="noopener"><h4>Superteam Earn listing ↗</h4><p>Long Tail: AI Agents with CoinGecko Data</p></a>
+        </div>
+      </section>
+
+      <footer>
+        <span>SpendGate on Solana — CoinGecko API × Superteam Long Tail Hackathon</span>
+        <span class="mono">devnet only · no real funds · paymentExecuted=false</span>
+      </footer>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* Gate logic mirrors src/gate.ts exactly: BigInt integer cents,
+   distinct-evidence counting, cumulative budget, canonical SHA-256 receipt. */
+const REASONS = { OK:0, INSUFFICIENT_EVIDENCE:1, BUDGET_EXCEEDED_CUMULATIVE:2,
+  OWNER_APPROVAL_REQUIRED:3, CONFLICTING_EVIDENCE:4, DUPLICATE_EVIDENCE_ID:5 };
+const REASON_TEXT = Object.fromEntries(Object.entries(REASONS).map(([k,v])=>[v,k]));
+const COINS = { "solana":"SOL", "bitcoin":"BTC", "ethereum":"ETH", "usd-coin":"USDC" };
+
+let prices = {};          // coinId -> { usd, fetchedAt }
+let spentCents = 0n;      // session cumulative spent (only ALLOW advances)
+const $ = id => document.getElementById(id);
+
+async function fetchPrices(attempt){
+  $("priceValue").textContent = "loading…";
+  try{
+    let data = null;
+    try{ // same-origin proxy first (Vercel), direct CoinGecko as fallback
+      const r = await fetch("/api/price");
+      if(r.ok){ const j = await r.json(); if(j && j.prices) data = j.prices; }
+    }catch(e){ /* fall through to direct */ }
+    if(!data){
+      const ids = Object.keys(COINS).join(",");
+      const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd`);
+      if(!res.ok) throw new Error("HTTP " + res.status);
+      data = await res.json();
+    }
+    const now = new Date().toISOString();
+    for(const id of Object.keys(COINS)){
+      if(data[id] && typeof data[id].usd === "number")
+        prices[id] = { usd: data[id].usd, fetchedAt: now };
+    }
+    if(!Object.keys(prices).length) throw new Error("empty response");
+    $("priceSource").textContent = "CoinGecko public API · " + new Date().toLocaleTimeString();
+  }catch(err){
+    if(!attempt){ await new Promise(r=>setTimeout(r,1600)); return fetchPrices(1); }
+    $("priceSource").textContent = "CoinGecko fetch failed (" + err.message + ") — retry refresh";
+  }
+  renderPrice();
+}
+function renderPrice(){
+  const coin = $("coin").value;
+  $("priceLabel").textContent = COINS[coin] + " / USD";
+  const p = prices[coin];
+  $("priceValue").textContent = p ? "$" + p.usd.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:p.usd<1?6:2}) : "unavailable";
+}
+function tokenAmountToCents(tokenAmount, priceMicroUsd){
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(String(tokenAmount).trim());
+  if(!m) throw new Error("Invalid token amount: " + tokenAmount);
+  const whole = m[1], frac = m[2] || "";
+  const scaled = BigInt(whole) * 1000000000n + BigInt((frac + "000000000").slice(0,9));
+  const numerator = scaled * priceMicroUsd;
+  const denominator = 10000000000000n;
+  const q = numerator / denominator, r = numerator % denominator;
+  return r * 2n >= denominator ? q + 1n : q;
+}
+function analyzeEvidence(items){
+  const byId = new Map(); let dup = false, conflict = false;
+  for(const it of items){
+    const ex = byId.get(it.evidenceId);
+    if(ex === undefined) byId.set(it.evidenceId, it.payloadHash);
+    else if(ex === it.payloadHash) dup = true;
+    else conflict = true;
+  }
+  return { distinctEvidence: byId.size, duplicateEvidence: dup, evidenceConflict: conflict };
+}
+async function sha256Hex(text){
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+const fmtUsd = cents => "$" + (Number(cents)/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+
+function parseEvidence(){
+  return $("evidence").value.split("\n").map(s=>s.trim()).filter(Boolean).map(line=>{
+    const [id, hash] = line.split("|").map(s=>s.trim());
+    return { evidenceId: id, payloadHash: hash || ("payload:" + id) };
+  });
+}
+function budgetCents(){ return BigInt(Math.round((parseFloat($("budget").value)||0) * 100)); }
+function renderMeter(){
+  const b = budgetCents();
+  const pct = b > 0n ? Math.min(100, Number(spentCents * 10000n / b) / 100) : 0;
+  $("budgetFill").style.width = pct + "%";
+  $("spentCap").textContent = "spent " + fmtUsd(spentCents);
+  $("budgetCap").textContent = "budget " + fmtUsd(b);
+}
+
+async function evaluate(){
+  const coin = $("coin").value;
+  const p = prices[coin];
+  const result = $("result");
+  if(!p){ result.innerHTML = `<div class="result-empty">No live ${COINS[coin]} price yet — press ↻ Refresh first.</div>`; return; }
+  let amountCents;
+  const priceMicroUsd = BigInt(Math.round(p.usd * 1_000_000));
+  try{ amountCents = tokenAmountToCents($("amount").value, priceMicroUsd); }
+  catch(e){ result.innerHTML = `<div class="result-empty">${e.message}</div>`; return; }
+
+  const evidence = analyzeEvidence(parseEvidence());
+  const budget = budgetCents();
+  const minEvidence = parseInt($("minEvidence").value || "0", 10);
+  const requireApproval = $("requireApproval").checked;
+  const ownerApproved = $("ownerApproved").checked;
+  const purpose = $("purpose").value.trim() || "(no purpose)";
+
+  let verdict, reasonCode;
+  if(spentCents + amountCents > budget){ verdict="BLOCK"; reasonCode=REASONS.BUDGET_EXCEEDED_CUMULATIVE; }
+  else if(evidence.evidenceConflict){ verdict="REVIEW"; reasonCode=REASONS.CONFLICTING_EVIDENCE; }
+  else if(evidence.duplicateEvidence){ verdict="REVIEW"; reasonCode=REASONS.DUPLICATE_EVIDENCE_ID; }
+  else if(evidence.distinctEvidence < minEvidence){ verdict="REVIEW"; reasonCode=REASONS.INSUFFICIENT_EVIDENCE; }
+  else if(requireApproval && !ownerApproved){ verdict="REVIEW"; reasonCode=REASONS.OWNER_APPROVAL_REQUIRED; }
+  else { verdict="ALLOW"; reasonCode=REASONS.OK; }
+
+  const spentBefore = spentCents;
+  if(verdict === "ALLOW") spentCents += amountCents;
+
+  const canonical = ["spendgate-solana/v1", verdict, String(reasonCode), coin,
+    $("amount").value.trim(), amountCents.toString(), priceMicroUsd.toString(),
+    String(evidence.distinctEvidence), budget.toString(), spentBefore.toString(),
+    purpose, "paymentExecuted=false"].join("|");
+  const receiptHash = await sha256Hex(canonical);
+
+  result.innerHTML = `
+    <div class="verdict-banner ${verdict}">
+      <div class="v">${verdict}</div>
+      <div class="r">${REASON_TEXT[reasonCode]} · reason code ${reasonCode}</div>
+    </div>
+    <dl class="kv">
+      <dt>Request</dt><dd>${$("amount").value.trim()} ${COINS[coin]} · ${purpose.replace(/</g,"&lt;")}</dd>
+      <dt>CoinGecko price</dt><dd>$${p.usd.toLocaleString("en-US")} / ${COINS[coin]}</dd>
+      <dt>USD value</dt><dd>${fmtUsd(amountCents)} (${amountCents.toString()}¢)</dd>
+      <dt>Distinct evidence</dt><dd>${evidence.distinctEvidence}${evidence.duplicateEvidence ? " · duplicate!" : ""}${evidence.evidenceConflict ? " · conflict!" : ""}</dd>
+      <dt>Spent before → after</dt><dd>${fmtUsd(spentBefore)} → ${fmtUsd(spentCents)}</dd>
+      <dt>paymentExecuted</dt><dd>false</dd>
+    </dl>
+    <div class="hash-box"><div class="lbl">SHA-256 receipt · canonical spendgate-solana/v1</div>
+    <div class="hash">${receiptHash}</div></div>`;
+
+  $("historyCard").style.display = "block";
+  const item = document.createElement("div");
+  item.className = "hist-item";
+  item.innerHTML = `<span class="tag ${verdict}">${verdict}</span>
+    <span class="meta">${$("amount").value.trim()} ${COINS[coin]} = ${fmtUsd(amountCents)} · ${REASON_TEXT[reasonCode]} · ${receiptHash.slice(0,12)}…</span>`;
+  $("history").prepend(item);
+  renderMeter();
+}
+
+/* presets */
+const PRESETS = {
+  allow:  { coin:"solana", amount:"0.25", purpose:"Pay API vendor invoice",
+            evidence:"invoice-1042\nquote-vendor-a\ndelivery-note-77",
+            budget:100, minEvidence:2, ownerApproved:true, requireApproval:true },
+  review: { coin:"solana", amount:"0.25", purpose:"Pay API vendor invoice",
+            evidence:"invoice-1042\ninvoice-1042\ninvoice-1042",
+            budget:100, minEvidence:2, ownerApproved:true, requireApproval:true },
+  block:  { coin:"solana", amount:"5", purpose:"Bulk compute credits",
+            evidence:"invoice-2048\nquote-vendor-b\nsla-contract-9",
+            budget:100, minEvidence:2, ownerApproved:true, requireApproval:true },
+};
+document.querySelectorAll("[data-preset]").forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    const p = PRESETS[btn.dataset.preset];
+    $("coin").value = p.coin; $("amount").value = p.amount; $("purpose").value = p.purpose;
+    $("evidence").value = p.evidence; $("budget").value = p.budget;
+    $("minEvidence").value = p.minEvidence;
+    $("ownerApproved").checked = p.ownerApproved; $("requireApproval").checked = p.requireApproval;
+    renderPrice(); renderMeter(); evaluate();
+  });
+});
+$("evaluate").addEventListener("click", evaluate);
+$("refreshPrice").addEventListener("click", fetchPrices);
+$("coin").addEventListener("change", renderPrice);
+$("budget").addEventListener("input", renderMeter);
+$("resetSession").addEventListener("click", ()=>{
+  spentCents = 0n; $("history").innerHTML = ""; $("historyCard").style.display = "none";
+  $("result").innerHTML = `<div class="result-empty">Session reset. Press <b>Evaluate spend</b>.</div>`;
+  renderMeter();
+});
+
+/* sidebar: mobile toggle + scrollspy */
+const sidebar = $("sidebar"), scrim = $("scrim");
+$("burger").addEventListener("click", ()=>{ sidebar.classList.add("open"); scrim.classList.add("show"); });
+scrim.addEventListener("click", ()=>{ sidebar.classList.remove("open"); scrim.classList.remove("show"); });
+document.querySelectorAll("#nav a").forEach(a=>a.addEventListener("click", ()=>{
+  sidebar.classList.remove("open"); scrim.classList.remove("show");
+}));
+const spy = new IntersectionObserver(entries=>{
+  for(const e of entries){
+    if(e.isIntersecting){
+      document.querySelectorAll("#nav a").forEach(a=>
+        a.classList.toggle("active", a.getAttribute("href") === "#" + e.target.id));
+    }
+  }
+},{ rootMargin:"-30% 0px -60% 0px" });
+["overview","live-gate","evidence","how","links"].forEach(id=>spy.observe($(id)));
+
+fetchPrices().then(()=>{
+  const preset = new URLSearchParams(location.search).get("preset");
+  if(preset && PRESETS[preset])
+    document.querySelector(`[data-preset="${preset}"]`).click();
+});
+renderMeter();
+</script>
+</body>
+</html>
